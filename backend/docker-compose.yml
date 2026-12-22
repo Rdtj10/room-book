@@ -1,0 +1,56 @@
+services:
+  postgres:
+    image: postgres:16
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-room_booking}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev_only}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-room_booking}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      PORT: ${PORT:-8080}
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_dev_only}@postgres:5432/${POSTGRES_DB:-room_booking}?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-this-jwt-secret-at-least-32-chars}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-24h}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      SEED_DATA: ${SEED_DATA:-true}
+      CHECKIN_EARLY_MINUTES: ${CHECKIN_EARLY_MINUTES:-15}
+      AUTO_RELEASE_GRACE_MINUTES: ${AUTO_RELEASE_GRACE_MINUTES:-10}
+      REMINDER_LEAD_MINUTES: ${REMINDER_LEAD_MINUTES:-30}
+      WORKER_POLL_INTERVAL: ${WORKER_POLL_INTERVAL:-30s}
+      MIN_BOOKING_DURATION_MINUTES: ${MIN_BOOKING_DURATION_MINUTES:-15}
+      MAX_BOOKING_DURATION_MINUTES: ${MAX_BOOKING_DURATION_MINUTES:-720}
+      MAX_BOOKING_ADVANCE_DAYS: ${MAX_BOOKING_ADVANCE_DAYS:-180}
+      BUSINESS_DAY_START_HOUR: ${BUSINESS_DAY_START_HOUR:-8}
+      BUSINESS_DAY_END_HOUR: ${BUSINESS_DAY_END_HOUR:-18}
+    ports:
+      - "${API_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/ready || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  pgdata:
